@@ -1,0 +1,249 @@
+{
+  "name": "inspect_run",
+  "description": "Read an operator-authorized run snapshot, event page or bounded exact log excerpt. No submit/control/physics certification.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "run_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+      },
+      "view": {
+        "enum": [
+          "status",
+          "events",
+          "logs"
+        ]
+      },
+      "after_seq": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 250
+      }
+    },
+    "required": [
+      "run_id",
+      "view",
+      "after_seq",
+      "limit"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "schema_version": {
+            "const": "run-inspection/v1"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "execution": {
+                "type": "object"
+              },
+              "optimizer": {
+                "type": "object"
+              },
+              "observations": {
+                "type": "object"
+              },
+              "logs": {
+                "type": "object"
+              },
+              "artifacts": {
+                "type": "object"
+              },
+              "resources": {
+                "type": "object"
+              },
+              "physical_validation": {
+                "type": "object"
+              },
+              "run_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "attempt_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "sealed": {
+                "type": "boolean"
+              },
+              "integrity_scope": {
+                "type": "string"
+              },
+              "snapshot_last_seq": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "seal_trust": {
+                "enum": [
+                  "external_expected_seal_checked",
+                  "stored_seal_only",
+                  "live_unsealed"
+                ]
+              },
+              "scope": {
+                "type": "string"
+              },
+              "page": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "status",
+                      "events",
+                      "logs"
+                    ]
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "next_seq": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "has_more": {
+                    "type": "boolean"
+                  },
+                  "cursor_scope": {
+                    "const": "global T06 seq"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "items",
+                  "next_seq",
+                  "has_more",
+                  "cursor_scope"
+                ],
+                "additionalProperties": false
+              },
+              "provenance": {
+                "type": "object",
+                "properties": {
+                  "task_id": {
+                    "type": "string"
+                  },
+                  "partition": {
+                    "type": "string"
+                  },
+                  "project_sha": {
+                    "type": "string"
+                  },
+                  "upstream_sha": {
+                    "type": "string"
+                  },
+                  "physics_sha256": {
+                    "type": "string"
+                  },
+                  "gate_sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "task_id",
+                  "partition",
+                  "project_sha",
+                  "upstream_sha",
+                  "physics_sha256",
+                  "gate_sha256"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "execution",
+              "optimizer",
+              "observations",
+              "logs",
+              "artifacts",
+              "resources",
+              "physical_validation",
+              "run_id",
+              "attempt_id",
+              "sealed",
+              "integrity_scope",
+              "snapshot_last_seq",
+              "seal_trust",
+              "scope",
+              "page",
+              "provenance"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "schema_version",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": false
+          },
+          "schema_version": {
+            "const": "run-inspection/v1"
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "enum": [
+                  "INVALID_ARGUMENT",
+                  "NOT_FOUND_OR_FORBIDDEN",
+                  "NOT_AUTHORIZED",
+                  "INTEGRITY_ERROR",
+                  "UNAVAILABLE"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "run_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "reason",
+              "run_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "schema_version",
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,608 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ai-native-desc:v010-candidate:response:v1",
+  "title": "v0.1 candidate local API response (not t02c tool compatibility)",
+  "description": "Python wire entry is v010.call; lower-level helpers return data or raise. This candidate does not claim B02/B03/B10 acceptance. Null raw provenance means unavailable.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "v010-candidate/v1"
+    },
+    "operation": {
+      "enum": [
+        "import_task",
+        "inspect_task",
+        "register_native_input",
+        "configure_solver",
+        "prepare_desc_plan",
+        "submit_solve",
+        "inspect_run",
+        "read_results",
+        "verify_run",
+        "run_package",
+        "invalid_operation"
+      ]
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "data": {
+      "type": "object"
+    },
+    "error": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "details": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "code",
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "operation",
+    "ok"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "data"
+        ],
+        "not": {
+          "required": [
+            "error"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "error"
+        ],
+        "not": {
+          "required": [
+            "data"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "operation": {
+            "const": "import_task"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "task_id",
+              "source_kind",
+              "physics_sha256",
+              "source_ref",
+              "raw_sha256",
+              "missing",
+              "capability"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "task_id": {
+                "type": "string"
+              },
+              "source_kind": {
+                "enum": [
+                  "physical-input",
+                  "historical-result"
+                ]
+              },
+              "physics_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "source_ref": {
+                "type": "string"
+              },
+              "raw_sha256": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                ]
+              },
+              "capability": {
+                "enum": [
+                  "solvable",
+                  "import-only",
+                  "view-only"
+                ]
+              },
+              "missing": {
+                "type": "array",
+                "minItems": 0,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "reason"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "const": "raw_sha256"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              },
+              "executable": {
+                "type": "boolean"
+              },
+              "compatibility": {
+                "type": "object"
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "capability": {
+                      "const": "import-only"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "raw_sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "executable": {
+                      "const": false
+                    },
+                    "missing": {
+                      "maxItems": 0
+                    }
+                  },
+                  "required": [
+                    "compatibility",
+                    "executable"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "capability": {
+                      "enum": [
+                        "solvable",
+                        "view-only"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "raw_sha256": {
+                      "type": "null"
+                    },
+                    "executable": {
+                      "type": "boolean"
+                    },
+                    "missing": {
+                      "minItems": 1
+                    }
+                  },
+                  "not": {
+                    "required": [
+                      "compatibility"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "operation": {
+            "const": "configure_solver"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "id",
+              "sha256",
+              "plan_id",
+              "task_id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "plan_id": {
+                "type": "string"
+              },
+              "task_id": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "operation": {
+            "const": "inspect_task"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "sha256",
+              "body"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "body": {
+                "type": "object"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "operation": {
+            "const": "prepare_desc_plan"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "task_id",
+              "plan",
+              "physics_sha256",
+              "plan_sha256",
+              "authorized",
+              "solver_executed"
+            ],
+            "properties": {
+              "task_id": {
+                "type": "string"
+              },
+              "plan": {
+                "type": "object"
+              },
+              "physics_sha256": {
+                "type": "string"
+              },
+              "plan_sha256": {
+                "type": "string"
+              },
+              "authorized": {
+                "const": false
+              },
+              "solver_executed": {
+                "const": false
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "operation": {
+            "const": "submit_solve"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "id",
+              "request_id",
+              "snapshot",
+              "sha",
+              "state",
+              "supervisor_pid",
+              "receipt",
+              "scientific_verification"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "request_id": {
+                "type": "string"
+              },
+              "snapshot": {
+                "type": "string"
+              },
+              "sha": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "supervisor_pid": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "receipt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scientific_verification": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "operation": {
+            "const": "inspect_run"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "status",
+              "execution_kind",
+              "events",
+              "scientific_verification"
+            ],
+            "properties": {
+              "status": {
+                "type": "object"
+              },
+              "execution_kind": {
+                "type": "string"
+              },
+              "events": {
+                "type": "object"
+              },
+              "scientific_verification": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "operation": {
+            "const": "read_results"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "run_id",
+              "quantity",
+              "data",
+              "verification",
+              "missing"
+            ],
+            "properties": {
+              "run_id": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "string"
+              },
+              "data": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "verification": {
+                "type": "object"
+              },
+              "missing": {
+                "type": "array"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "operation": {
+            "const": "verify_run"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "run_id",
+              "verification_id",
+              "verification",
+              "missing"
+            ],
+            "properties": {
+              "run_id": {
+                "type": "string"
+              },
+              "verification_id": {
+                "type": "null"
+              },
+              "verification": {
+                "type": "object"
+              },
+              "missing": {
+                "type": "array"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "operation": {
+            "const": "run_package"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "ok",
+              "valid"
+            ],
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "valid": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "invalid_operation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "ok": {
+            "const": false
+          }
+        }
+      }
+    }
+  ]
+}

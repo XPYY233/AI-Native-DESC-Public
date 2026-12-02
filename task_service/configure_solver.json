@@ -1,0 +1,672 @@
+{
+  "name": "configure_solver",
+  "description": "Create immutable numerical plan; no pressure, boundary or Gate changes; larger budgets require authorization.",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "task_id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+      },
+      "configuration": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "enum": [
+              "desc-upstream",
+              "desc-derived"
+            ]
+          },
+          "build_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "precision": {
+            "type": "string",
+            "enum": [
+              "float64"
+            ]
+          },
+          "initialization": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "boundary-only",
+                  "authorized-checkpoint"
+                ]
+              },
+              "source_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "source_id"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "boundary-only"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "source_id": {
+                      "type": "null"
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "source_id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "resolution": {
+            "type": "object",
+            "properties": {
+              "L": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "M": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "N": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "L",
+              "M",
+              "N"
+            ],
+            "additionalProperties": false
+          },
+          "collocation": {
+            "type": "object",
+            "properties": {
+              "L": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "M": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "N": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "L",
+              "M",
+              "N"
+            ],
+            "additionalProperties": false
+          },
+          "tolerances": {
+            "type": "object",
+            "properties": {
+              "ftol": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "xtol": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "gtol": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "maxiter": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "ftol",
+              "xtol",
+              "gtol",
+              "maxiter"
+            ],
+            "additionalProperties": false
+          },
+          "continuation": {
+            "type": "object",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "pressure",
+                  "boundary",
+                  "resolution"
+                ]
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            },
+            "required": [
+              "method",
+              "steps"
+            ],
+            "additionalProperties": false
+          },
+          "closure_policy": {
+            "type": "string",
+            "enum": [
+              "preserve-input"
+            ]
+          },
+          "budget": {
+            "type": "object",
+            "properties": {
+              "wall_seconds": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "cpu_threads": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "memory_mib": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "wall_seconds",
+              "cpu_threads",
+              "memory_mib"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "backend",
+          "build_sha",
+          "precision",
+          "initialization",
+          "resolution",
+          "collocation",
+          "tolerances",
+          "continuation",
+          "closure_policy",
+          "budget"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "task_id",
+      "configuration"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "schema_version": {
+            "const": "t02c/v0.1-draft"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "physics_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "plan_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "plan_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "configuration": {
+                "type": "object",
+                "properties": {
+                  "backend": {
+                    "type": "string",
+                    "enum": [
+                      "desc-upstream",
+                      "desc-derived"
+                    ]
+                  },
+                  "build_sha": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "precision": {
+                    "type": "string",
+                    "enum": [
+                      "float64"
+                    ]
+                  },
+                  "initialization": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "boundary-only",
+                          "authorized-checkpoint"
+                        ]
+                      },
+                      "source_id": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "source_id"
+                    ],
+                    "additionalProperties": false,
+                    "allOf": [
+                      {
+                        "if": {
+                          "properties": {
+                            "kind": {
+                              "const": "boundary-only"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        },
+                        "then": {
+                          "properties": {
+                            "source_id": {
+                              "type": "null"
+                            }
+                          }
+                        },
+                        "else": {
+                          "properties": {
+                            "source_id": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "resolution": {
+                    "type": "object",
+                    "properties": {
+                      "L": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "M": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "N": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "L",
+                      "M",
+                      "N"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "collocation": {
+                    "type": "object",
+                    "properties": {
+                      "L": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "M": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "N": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "L",
+                      "M",
+                      "N"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "tolerances": {
+                    "type": "object",
+                    "properties": {
+                      "ftol": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "xtol": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "gtol": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "maxiter": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [
+                      "ftol",
+                      "xtol",
+                      "gtol",
+                      "maxiter"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "continuation": {
+                    "type": "object",
+                    "properties": {
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "pressure",
+                          "boundary",
+                          "resolution"
+                        ]
+                      },
+                      "steps": {
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      }
+                    },
+                    "required": [
+                      "method",
+                      "steps"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "closure_policy": {
+                    "type": "string",
+                    "enum": [
+                      "preserve-input"
+                    ]
+                  },
+                  "budget": {
+                    "type": "object",
+                    "properties": {
+                      "wall_seconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "cpu_threads": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "memory_mib": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [
+                      "wall_seconds",
+                      "cpu_threads",
+                      "memory_mib"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "backend",
+                  "build_sha",
+                  "precision",
+                  "initialization",
+                  "resolution",
+                  "collocation",
+                  "tolerances",
+                  "continuation",
+                  "closure_policy",
+                  "budget"
+                ],
+                "additionalProperties": false
+              },
+              "diff": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    },
+                    "before": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    },
+                    "after": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "before",
+                    "after"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "estimate": {
+                "type": "object",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "const": "unavailable"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "\\S"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "const": "estimated"
+                      },
+                      "wall_seconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "method": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "\\S"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "wall_seconds",
+                      "method"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": [
+              "task_id",
+              "physics_sha256",
+              "plan_id",
+              "plan_sha256",
+              "configuration",
+              "diff",
+              "estimate"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "schema_version",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": false
+          },
+          "schema_version": {
+            "const": "t02c/v0.1-draft"
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "INVALID_ARGUMENT",
+                  "REQUEST_CONFLICT",
+                  "NOT_AUTHORIZED",
+                  "NOT_FOUND_OR_FORBIDDEN",
+                  "INVALID_STATE",
+                  "STALE_STATE",
+                  "UNSUPPORTED_OPERATION",
+                  "INTEGRITY_ERROR"
+                ]
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "suggestion": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "retryable": {
+                "type": "boolean"
+              },
+              "run_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "field",
+              "reason",
+              "suggestion",
+              "retryable",
+              "run_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "schema_version",
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}
