@@ -1,0 +1,10 @@
+{
+  "protocol": "public-classic-engineering/v1",
+  "purpose": "Track a boundary cold start from an explicitly approved physical input and numerical plan.",
+  "units": "SI",
+  "closure": "fixed_iota",
+  "required_evidence": ["original input hash", "physics and numerical plan hashes", "operator approval bound to the request", "solver identity", "resource limits", "run id", "terminal receipt or unresolved state"],
+  "completed_run_evidence": ["optimizer status and message", "result.h5 with verified SHA-256", "logs", "trajectory", "unsigned scientific verification status"],
+  "scientific_acceptance": "not_evaluated",
+  "grants_execution": false
+}

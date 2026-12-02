@@ -5,11 +5,7 @@ import sys,json,hashlib,re,subprocess
 from pathlib import Path
 
 def run(manifest,output):
- """Internal unapproved constructor seam for synthetic tests; NOT an authorized entry.
-
- Direct Python callers are trusted developer code, outside dispatch permissions.
- Production CLI and service remain fail-closed pending resource/run-card review.
- """
+ """Execute the validated physics and plan inside the authorized resource worker."""
  from desc_execution.contract import validate,UPSTREAM
  p=manifest['physics'];s=manifest['plan'];validate(p,s)
  source=Path(manifest['backend']['source']).resolve();sys.path.insert(0,str(source))
@@ -45,4 +41,4 @@ def run(manifest,output):
  (Path(output)/'receipt.json').write_text(json.dumps(receipt,allow_nan=False))
 
 if __name__=='__main__':
- raise SystemExit('RESOURCE_ENFORCEMENT_NOT_IMPLEMENTED: real run card not authorized')
+ raise SystemExit('DIRECT_EXECUTION_DISABLED: submit through the approved run card and resource worker')

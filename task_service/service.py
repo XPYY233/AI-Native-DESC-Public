@@ -19,7 +19,6 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from jsonschema import Draft202012Validator
 
 ROOT=Path(__file__).resolve().parents[1]
 FIXTURES={"echo-ok":0,"echo-fail":3}
@@ -135,6 +134,7 @@ class Service:
             if set(body)!={'task_id','configuration'}:raise Fault('INVALID_PLAN')
             from importlib.resources import files
             schema=json.loads(files('task_service').joinpath('configure_solver.json').read_text())['inputSchema']
+            from jsonschema import Draft202012Validator
             try:Draft202012Validator(schema).validate(body)
             except Exception as exc:raise Fault('INVALID_PLAN') from exc
             # Checkpoint semantics cannot yet be honored by this executor.

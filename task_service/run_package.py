@@ -12,6 +12,7 @@ import stat
 from pathlib import Path
 
 SCHEMA = "v010-engineering-package/v1"
+RESULT_SCHEMA = "desc-equilibrium-package/v1"
 SNAPSHOT_SCHEMA = "v010-run-snapshot/v1"
 FIELDS = ("run", "input_plan", "events", "receipts", "resource", "environment",
           "artifacts", "view", "logs", "trajectory_seal", "scientific_verification")
@@ -105,11 +106,43 @@ def _write(fd, name, raw):
         stream.write(raw)
 
 
-def export_snapshot(snapshot, target_directory):
+def _result_record(directory_fd, copy_to=None):
+    """Stream the fixed-name artifact through descriptors rooted in the authorized run."""
+    handle = os.open("result.h5", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)
+    with os.fdopen(handle, "rb") as source:
+        info = os.fstat(handle)
+        if not stat.S_ISREG(info.st_mode) or info.st_size == 0 or info.st_nlink != 1:
+            raise ValueError("invalid equilibrium file")
+        checksum = hashlib.sha256()
+        size = 0
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            checksum.update(block)
+            size += len(block)
+            if copy_to is not None:
+                copy_to.write(block)
+        after = os.fstat(handle)
+        if (size, info.st_mtime_ns, info.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+            raise ValueError("equilibrium file changed during read")
+        return {"sha256": checksum.hexdigest(), "size_bytes": size}
+
+
+def _expected_result(snapshot):
+    item = (snapshot.get("artifacts") or {}).get("result") or {}
+    worker = (snapshot.get("receipts") or {}).get("worker") or {}
+    sha = worker.get("result_sha256")
+    if (snapshot["run"].get("state") != "completed" or item.get("available") is not True
+            or not isinstance(sha, str) or not re.fullmatch("[a-f0-9]{64}", sha)
+            or item.get("sha256") != sha or item.get("expected_sha256") != sha
+            or type(item.get("bytes")) is not int or item["bytes"] <= 0):
+        raise ValueError("missing verified result receipt")
+    return {"sha256": sha, "size_bytes": item["bytes"]}
+
+
+def export_snapshot(snapshot, target_directory, *, result_directory=None):
     """Write an already-authorized snapshot into a NEW private local directory.
 
-    Missing scientific products remain absent, explicitly not_evaluated. Artifact
-    references are evidence inventory only, never copied or claimed to be HDF5.
+    Completed native solves include the actual receipt-bound HDF5 file.
+    Engineering-only snapshots retain the original evidence format.
     A partial write has no valid manifest and is intentionally not auto-deleted.
     """
     snapshot = _snapshot(snapshot)
@@ -123,6 +156,10 @@ def export_snapshot(snapshot, target_directory):
                 "missing": [field for field in FIELDS if snapshot[field] is None],
                 "files": {name: {"sha256": hashlib.sha256(raw).hexdigest(),
                                   "size_bytes": len(raw)} for name, raw in payloads.items()}}
+    if result_directory is not None:
+        expected_result = _expected_result(snapshot)
+        manifest["schema"] = RESULT_SCHEMA
+        manifest["kind"] = "equilibrium-and-evidence"
     target = Path(target_directory)
     if ".." in target.parts or target.name in ("", ".", ".."):
         raise ValueError("invalid destination")
@@ -134,6 +171,18 @@ def export_snapshot(snapshot, target_directory):
                      dir_fd=parent)
         for name, raw in payloads.items():
             _write(fd, name, raw)
+        if result_directory is not None:
+            source_fd = _directory(result_directory)
+            try:
+                handle = os.open("result.h5", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                                 0o600, dir_fd=fd)
+                with os.fdopen(handle, "wb") as output:
+                    record = _result_record(source_fd, output)
+                if record != expected_result:
+                    raise ValueError("equilibrium differs from saved run receipt")
+                manifest["files"]["result.h5"] = record
+            finally:
+                os.close(source_fd)
         _write(fd, "manifest.json", _encode(manifest))
     finally:
         if fd is not None:
@@ -157,15 +206,18 @@ def verify_package(path):
     try:
         fd = _directory(path)
         names = {field + ".json" for field in FIELDS}
-        if set(os.listdir(fd)) != names | {"manifest.json"}:
-            raise ValueError("unexpected or missing package members")
         manifest = _decode(_read(fd, "manifest.json"))
         if not isinstance(manifest, dict) or set(manifest) != {
                 "schema", "snapshot_schema", "kind", "sharing",
                 "scientific_verification", "missing", "files"}:
             raise ValueError("manifest schema fields differ")
-        if (manifest["schema"] != SCHEMA or manifest["snapshot_schema"] != SNAPSHOT_SCHEMA
-                or manifest["kind"] != "engineering-evidence"
+        has_result = manifest["schema"] == RESULT_SCHEMA
+        if has_result:
+            names.add("result.h5")
+        if set(os.listdir(fd)) != names | {"manifest.json"}:
+            raise ValueError("unexpected or missing package members")
+        if (manifest["schema"] not in (SCHEMA, RESULT_SCHEMA) or manifest["snapshot_schema"] != SNAPSHOT_SCHEMA
+                or manifest["kind"] != ("equilibrium-and-evidence" if has_result else "engineering-evidence")
                 or manifest["sharing"] != "local_only"
                 or manifest["scientific_verification"] != SCIENCE):
             raise ValueError("unsupported manifest schema or claims")
@@ -189,6 +241,10 @@ def verify_package(path):
                 raise ValueError("member schema mismatch: " + name)
             snapshot[field] = value["data"]
         snapshot = _snapshot(snapshot)
+        if has_result:
+            actual = _result_record(fd)
+            if actual != manifest["files"]["result.h5"] or actual != _expected_result(snapshot):
+                raise ValueError("equilibrium integrity mismatch")
         if manifest["missing"] != [field for field in FIELDS if snapshot[field] is None]:
             raise ValueError("missing evidence declaration mismatch")
         return dict(base, ok=True, valid=True, integrity_verified=True,

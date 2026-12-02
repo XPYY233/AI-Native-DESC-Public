@@ -39,3 +39,5 @@ claude mcp add --scope local --transport stdio ai-native-desc -- $program @serve
 ## 首次连接是否成功
 
 在你使用的客户端说：“列出 AI-Native DESC 的工具，导入 DSHAPE，用返回的任务号读回磁通、原文件 SHA-256 和能否执行。保存回执后停下来。” 成功时能看到工具列表、实际返回的任务号、1.0 Wb、两处相同的原文件摘要，以及 `executable=false`。安装器提供的独立 MCP 客户端可用于定位连接故障。不同客户端的交互体验，以各自在此步骤取得的回执为准。公开发布页记录本次实际验证的组合。
+
+首次求解可在同一连接使用第九项工具 `register_native_input` 登记本人提供的规范化物理题。本人批准运行卡后，现有 `submit_solve` 工具接入固定物理后端。请按[从预览到导出](SOLVE.md)逐步取得实际回执。

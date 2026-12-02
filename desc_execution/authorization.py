@@ -16,7 +16,9 @@ def read_card(backend):
     if hashlib.sha256(raw).hexdigest()!=backend['run_card_sha256']:raise Fault('RUN_CARD_DIGEST')
     card=json.loads(raw)
     required={'schema','approved','request_ids','candidate_sha256','resources','observation','source_commit','code_sha256','service_database','output_root'}
-    if not isinstance(card,dict) or set(card)!=required or card['schema']!='classic-run-card/v1' or card['approved'] is not True:raise Fault('SCIENTIFIC_RUN_CARD_NOT_APPROVED')
+    if isinstance(card,dict) and card.get('schema')=='classic-run-card/v2':
+        required |= {'request', 'project_sha'}
+    if not isinstance(card,dict) or set(card)!=required or card['schema'] not in ('classic-run-card/v1','classic-run-card/v2') or card['approved'] is not True:raise Fault('SCIENTIFIC_RUN_CARD_NOT_APPROVED')
     if not isinstance(card['request_ids'],list) or not card['request_ids'] or len(set(card['request_ids']))!=len(card['request_ids']) or any(not isinstance(x,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}',x) for x in card['request_ids']):raise Fault('RUN_CARD_REQUESTS')
     for key in ('service_database','output_root'):
         if not isinstance(card[key],str) or not Path(card[key]).is_absolute() or str(Path(card[key]).resolve())!=card[key]:raise Fault('RUN_CARD_PATH')
@@ -52,17 +54,29 @@ print(json.dumps({'executable':sys.executable,'prefix':sys.prefix,'base_prefix':
 def candidate_payload(physics_sha,plan,gate_sha,backend,card):
     return dict(physics_sha=physics_sha,plan=plan,gate_sha=gate_sha,python=os.path.abspath(backend['python']),python_identity=interpreter_identity(backend['python']),source=str(Path(backend['source']).resolve()),source_commit=card['source_commit'],output_root=card['output_root'],service_database=card['service_database'],resources=card['resources'],observation=card['observation'])
 
-def validate_card(backend,physics_sha,plan,gate_sha,request_id):
-    card=read_card(backend)
-    if request_id not in card['request_ids'] or digest(candidate_payload(physics_sha,plan,gate_sha,backend,card))!=card['candidate_sha256']:raise Fault('RUN_CARD_NOT_AUTHORIZED')
-    if plan['wall_seconds']!=card['resources']['wall_seconds'] or plan['cpu_threads']*100!=card['resources']['cpu_percent']:raise Fault('RUN_CARD_PLAN_RESOURCES')
+def execution_code_hashes():
     root=Path(__file__).resolve().parents[1]
     required={'desc_execution/worker.py','desc_execution/resource_worker.py','desc_execution/resources.py','desc_execution/authorization.py','desc_execution/supervisor.py','desc_execution/contract.py','desc_execution/service.py','native_tools/trajectory.py'}
     required|={'desc_observation/observer.py','desc_observation/stream.py'}
     if (root/'desc_observation/worker_bridge.py').exists():required.add('desc_observation/worker_bridge.py')
-    if not isinstance(card['code_sha256'],dict) or set(card['code_sha256'])!=required:raise Fault('RUN_CARD_CODE_LOCK')
-    for name,sha in card['code_sha256'].items():
-        if hashlib.sha256((root/name).read_bytes()).hexdigest()!=sha:raise Fault('RUN_CARD_CODE_CHANGED')
+    return {name: hashlib.sha256((root/name).read_bytes()).hexdigest() for name in sorted(required)}
+
+
+def check_request_binding(card, request):
+    if card.get('schema') == 'classic-run-card/v2' and card['request'] != request:
+        raise Fault('RUN_CARD_REQUEST_CHANGED')
+
+
+def validate_card(backend,physics_sha,plan,gate_sha,request_id):
+    card=read_card(backend)
+    if request_id not in card['request_ids'] or digest(candidate_payload(physics_sha,plan,gate_sha,backend,card))!=card['candidate_sha256']:raise Fault('RUN_CARD_NOT_AUTHORIZED')
+    if plan['wall_seconds']!=card['resources']['wall_seconds'] or plan['cpu_threads']*100!=card['resources']['cpu_percent']:raise Fault('RUN_CARD_PLAN_RESOURCES')
+    hashes=execution_code_hashes()
+    if not isinstance(card['code_sha256'],dict) or set(card['code_sha256'])!=set(hashes):raise Fault('RUN_CARD_CODE_LOCK')
+    if card['code_sha256']!=hashes:raise Fault('RUN_CARD_CODE_CHANGED')
+    if card['schema']=='classic-run-card/v2':
+        from .service import project_source_sha
+        if card['project_sha'] != project_source_sha():raise Fault('RUN_CARD_PROJECT_CHANGED')
     source=Path(backend['source']).resolve()
     if subprocess.check_output(['git','rev-parse','HEAD'],cwd=source,text=True).strip()!=card['source_commit'] or subprocess.check_output(['git','status','--porcelain'],cwd=source,text=True).strip():raise Fault('BACKEND_SOURCE_CHANGED')
     if card['observation']['enabled']:
@@ -79,6 +93,7 @@ def validate_manifest(manifest,output):
     validate(manifest['physics'],manifest['plan'])
     if digest({'source_kind':'physical-input','spec':manifest['physics']})!=manifest['physics_sha']:raise Fault('RUN_PHYSICS_DIGEST')
     b=manifest['backend'];card=validate_card(b,manifest['physics_sha'],manifest['plan'],manifest['gate_sha'],manifest['request']['request_id'])
+    check_request_binding(card,manifest['request'])
     if manifest.get('service_database')!=card['service_database']:raise Fault('RUN_SERVICE_DATABASE')
     output=Path(output).resolve();run=manifest['run_id']
     from task_service.service import ident
