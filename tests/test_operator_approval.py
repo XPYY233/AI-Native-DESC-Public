@@ -52,6 +52,7 @@ class OperatorApprovalTests(unittest.TestCase):
         self.assertEqual(fp, self.preview()["review_sha256"])
         receipt = operator.approve_review(self.service, fp)
         self.assertFalse(receipt["submitted"])
+        self.assertEqual(hashlib.sha256(Path(receipt["archived_card"]).read_bytes()).hexdigest(), receipt["approval_sha256"])
         policy = self.service._policy("submit")
         self.assertEqual((policy["allowed_fixtures"], policy["max_runs"]), ([], 1))
         backend = json.loads(self.service.backend_policy.read_text())

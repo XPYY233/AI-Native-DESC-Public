@@ -147,6 +147,16 @@ def approve_review(service, fingerprint):
         policy = service._policy()
         approved = {**policy, "allow_submit": True, "allow_execute": True,
                     "allowed_fixtures": [], "max_runs": count + (0 if old else 1)}
+        # Preserve the historical operator card even after a later run rotates the
+        # active card. Its filename is the checksum in the immutable run snapshot.
+        archive = state / "approvals"
+        archive.mkdir(mode=0o700, exist_ok=True)
+        archived = archive / (backend["run_card_sha256"] + ".json")
+        if archived.exists():
+            if hashlib.sha256(archived.read_bytes()).hexdigest() != backend["run_card_sha256"]:
+                raise Fault("APPROVAL_ARCHIVE_INTEGRITY")
+        else:
+            private_json(archived, card)
         if (previous != backend or policy != approved or not card_path.exists()
                 or hashlib.sha256(card_path.read_bytes()).hexdigest() != backend["run_card_sha256"]):
             # An interrupted switch remains disabled. Re-approval of this same review
@@ -157,7 +167,8 @@ def approve_review(service, fingerprint):
             private_json(service.backend_policy, backend)
             private_json(service.policy, approved)
     return {"approved": True, "submitted": False, "review_sha256": fingerprint,
-            "request": request, "plan": recorded["plan"]}
+            "request": request, "plan": recorded["plan"],
+            "approval_sha256": backend["run_card_sha256"], "archived_card": str(archived)}
 
 
 def main():
