@@ -231,4 +231,7 @@ def run_package(service, run_id=None, action="export", workspace_id=None, **kwar
                 "trajectory_seal": (json.loads(receipt).get("trajectory_seal") if receipt else None),
                 "scientific_verification": _verification()}
     service._policy("write")  # Recheck after snapshot reads, before first file write.
-    return export_snapshot(snapshot, workspace_id)
+    result_directory = None
+    if "snapshot" in row and row["state"] == "completed":
+        result_directory = Path(manifest["backend"]["output_root"]) / run_id
+    return export_snapshot(snapshot, workspace_id, result_directory=result_directory)

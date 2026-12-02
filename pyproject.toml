@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-native-desc"
-version = "0.1.0"
-description = "A reproducible MCP workflow for inspecting public DESC equilibrium inputs"
+version = "0.1.1"
+description = "A human-approved, reproducible MCP workflow for fixed-boundary DESC equilibria"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
