@@ -1,6 +1,8 @@
 """Configure the pilot and read a public input through its normal MCP interface."""
 import argparse
 import asyncio
+import hashlib
+from importlib import resources
 import json
 import os
 from pathlib import Path
@@ -22,9 +24,14 @@ def save(path, value):
 
 
 def server_args(root):
-    return [str(root/"venv/bin/python"), "-I", "-m", "mcp_adapter.v010_server",
+    args = [str(root/"venv/bin/python"), "-I", "-m", "mcp_adapter.v010_server",
             "--database", str(root/"state/tasks.sqlite"), "--policy", str(root/"state/policy.json"),
             "--backend-policy", str(root/"state/backend.json"), "--workspace", str(root/"state/workspace")]
+    gate_file = root/"state/public-gate.json"
+    if gate_file.is_file():
+        args.extend(["--native-protocol-id", "public-classic-engineering-v1",
+                     "--native-protocol-file", str(gate_file)])
+    return args
 
 
 def client_config(root, host=None, distro=None):
@@ -44,8 +51,11 @@ def initialize(root):
     state = root/"state"
     state.mkdir(mode=0o700)
     (state/"workspace").mkdir(mode=0o700)
+    gate = resources.files("task_service").joinpath("public_gate.json").read_bytes()
+    (state/"public-gate.json").write_bytes(gate)
     save(state/"policy.json", dict(version=1, enabled=True, allow_write=True, allow_submit=False,
-                                  allow_execute=False, max_runs=0, allowed_fixtures=[], allowed_gate_sha256=[]))
+                                  allow_execute=False, max_runs=0, allowed_fixtures=[],
+                                  allowed_gate_sha256=[hashlib.sha256(gate).hexdigest()]))
     save(state/"backend.json", {})
     save(root/"mcp-client.json", {"mcpServers": {"ai-native-desc": client_config(root, None)}})
     print("Local MCP configuration:", root/"mcp-client.json")
@@ -75,26 +85,90 @@ async def read_case(root, case, receipt):
     flux = spec["native_candidate"]["Psi"]
     if not (entry["raw_sha256"] == spec["raw_sha256"] == CASES[case]
             and entry["physics_sha256"] == view["sha256"] and entry["executable"] is False
-            and spec["raw_import"]["solve_called"] is False and len(tools) == 8):
+            and spec["raw_import"]["solve_called"] is False and "inspect_task" in tools and "import_task" in tools):
         raise SystemExit("Receipt integrity or default capabilities check failed.")
     with sqlite3.connect((root/"state/tasks.sqlite").as_uri() + "?mode=ro", uri=True) as db:
         runs = db.execute("select count(*) from runs").fetchone()[0]
         desc_runs = db.execute("select count(*) from desc_runs").fetchone()[0]
-    if runs or desc_runs:
-        raise SystemExit("Expected a pilot workspace with no runs.")
     built = json.loads(resources.files("task_service").joinpath("candidate_build.json").read_text())
     save(receipt, dict(schema="public-pilot-readback/v1", version=metadata.version("ai-native-desc"),
                        source_sha=built["source_sha"], protocol=init.protocolVersion, tools=tools, case=case,
                        magnetic_flux_Wb=flux, registered=imported, inspected=inspected,
                        runs=runs, desc_runs=desc_runs, scientific_validation="not_evaluated"))
-    print(f"{case}: {flux} Wb, SHA-256 {entry['raw_sha256']}, runs=0; receipt {receipt}")
+    print(f"{case}: {flux} Wb, SHA-256 {entry['raw_sha256']}, workspace runs={desc_runs}; receipt {receipt}")
+
+
+class PilotError(Exception):
+    """An expected refusal or non-terminal state reported by the service."""
+
+
+def pilot_errors(error):
+    if isinstance(error, BaseExceptionGroup):
+        return [message for child in error.exceptions for message in pilot_errors(child)]
+    return [str(error)]
+
+
+async def solve_client(root, args):
+    """Use the same public stdio tools as a researcher's Agent."""
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    if args.receipt.exists():
+        raise SystemExit("Select a new receipt path.")
+    async with stdio_client(StdioServerParameters(**client_config(root))) as streams:
+        async with ClientSession(*streams) as session:
+            await session.initialize()
+
+            async def call(tool, **arguments):
+                message = await session.call_tool(tool, arguments)
+                reply = message.structuredContent
+                if not reply or not reply.get("ok"):
+                    save(args.receipt, {"operation": tool, "ok": False, "response": reply or str(message.content)})
+                    raise PilotError(f"{tool} refused; see {args.receipt}: {reply or message.content}")
+                return reply["data"]
+
+            if args.command == "preview":
+                raw = args.input.read_bytes()
+                plan = json.loads(args.plan.read_bytes())
+                result = await call("register_native_input", source_json=raw.decode("utf-8"),
+                                    source_sha256=hashlib.sha256(raw).hexdigest(),
+                                    units="SI", closure="fixed_iota", plan=plan)
+                checked = await call("prepare_desc_plan", task_id=result["task_id"], plan=plan)
+                if (result["plan_sha256"], result["physics_sha256"]) != (checked["plan_sha256"], checked["physics_sha256"]):
+                    raise SystemExit("Plan and registration receipts disagree.")
+                result["prepared"] = checked
+                print("Input registered; review required:", result["task_id"], result["gate_id"])
+            elif args.command == "submit":
+                preview = json.loads(args.preview.read_bytes())
+                request = {"task_id": preview["task_id"], "gate_id": preview["gate_id"],
+                           "request_id": args.request_id}
+                result = await call("submit_solve", request=request, plan=preview["plan"])
+                print("Run:", result["id"], "state:", result["state"])
+            else:
+                status = await call("inspect_run", run_id=args.run_id)
+                state = status["status"]["state"]
+                if state not in ("completed", "failed"):
+                    raise PilotError(f"Run {args.run_id}: {state}. Recheck this run_id before exporting.")
+                quantities = {}
+                for quantity in ("artifacts", "logs", "resources"):
+                    quantities[quantity] = await call("read_results", run_id=args.run_id, quantity=quantity)
+                science = await call("verify_run", run_id=args.run_id, action="status")
+                exported = await call("run_package", action="export", run_id=args.run_id,
+                                      workspace_id=args.workspace_id)
+                integrity = await call("run_package", action="verify", workspace_id=args.workspace_id)
+                if not integrity["integrity_verified"]:
+                    raise SystemExit(f"Package integrity check failed: {integrity}")
+                result = {"run_id": args.run_id, "state": state, "status": status,
+                          "results": quantities, "verification": science, "export": exported,
+                          "package_verification": integrity}
+                print("Run:", args.run_id, "state:", state, "package:", root/"state/workspace"/args.workspace_id)
+    save(args.receipt, result)
 
 
 def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__)
     subs = p.add_subparsers(dest="command", required=True)
-    for name in ("init", "config", "smoke"):
+    for name in ("init", "config", "smoke", "preview", "submit", "collect"):
         parser = subs.add_parser(name)
         parser.add_argument("install_dir", type=Path)
         if name == "config":
@@ -102,6 +176,17 @@ def main():
             route.add_argument("--ssh-alias", help="Client-side SSH config host alias")
             route.add_argument("--wsl-distro", help="Exact installed distribution name for a Windows-native client")
             parser.add_argument("--dsh", action="store_true", help="Print a DSH cordis.patch.yml fragment")
+        if name in {"preview", "submit", "collect"}:
+            parser.add_argument("--receipt", type=Path, required=True)
+        if name == "preview":
+            parser.add_argument("--input", type=Path, required=True)
+            parser.add_argument("--plan", type=Path, required=True)
+        if name == "submit":
+            parser.add_argument("--preview", type=Path, required=True)
+            parser.add_argument("--request-id", required=True)
+        if name == "collect":
+            parser.add_argument("--run-id", required=True)
+            parser.add_argument("--workspace-id", required=True)
         if name == "smoke":
             parser.add_argument("--case", choices=CASES, default="DSHAPE")
             parser.add_argument("--receipt", required=True, type=Path)
@@ -118,8 +203,13 @@ def main():
         else:
             config = {"mcpServers": {"ai-native-desc": server}}
         print(json.dumps(config, indent=2))
-    else:
+    elif args.command == "smoke":
         asyncio.run(read_case(root, args.case, args.receipt))
+    else:
+        try:
+            asyncio.run(solve_client(root, args))
+        except* PilotError as errors:
+            raise SystemExit("\n".join(pilot_errors(errors))) from None
 
 
 if __name__ == "__main__":

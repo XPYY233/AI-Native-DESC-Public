@@ -113,7 +113,7 @@ def main():
         with args.native_protocol_file.open('rb') as stream:
             frozen = configure_gate(service, args.native_protocol_id, stream.read(262145))
         candidate = Candidate(service, args.workspace, frozen)
-    app = Server('ai-native-desc', version='0.1.0')
+    app = Server('ai-native-desc', version='0.1.1')
 
     @app.list_tools()
     async def list_tools():

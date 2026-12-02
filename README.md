@@ -1,22 +1,25 @@
-# AI-Native DESC v0.1.0
+# AI-Native DESC v0.1.1
 
-科研人员可以在自己的 Agent 里用中文导入公开的 D 型或 HELIOTRON 输入，再用任务号读回磁通、边界、剖面和原文件摘要。服务把记录保存在你选择的目录。本版面向 Linux x86_64 或 WSL2 x86_64 后端，使用 CPython 3.12。两份示例和对应的上游 DESC 读取器随包提供。下载、安装与本机首试都无需 GitHub 账号或项目组服务器。
+用自己的 MCP 客户端登记物理输入、审阅边界和求解计划。负责人在计算主机上批准一张具体运行卡后，Agent 可以提交给原版 DESC，取得运行号，查询状态、轨迹与日志，取回并校验保存的平衡文件。Linux x86_64 或 WSL2 x86_64 后端使用 CPython 3.12；Mac、Windows、Linux 客户端按实际位置选择本机 stdio、WSL2 或已有 SSH 连接。实际验收范围与结果见本版本发布说明。
 
-[公开下载](https://github.com/XPYY233/AI-Native-DESC-Public/releases/tag/v0.1.0) · [安装与接入](docs/INSTALL.md) · [客户端配置](docs/CLIENTS.md) · [反馈与参与开发](CONTRIBUTING.md)
+[公开下载](https://github.com/XPYY233/AI-Native-DESC-Public/releases/tag/v0.1.1) · [安装](docs/INSTALL.md) · [连接客户端](docs/CLIENTS.md) · [真实求解与运行卡](docs/SOLVE.md) · [反馈与开发](CONTRIBUTING.md)
 
 ## 复制给自己的 Agent
 
 ~~~text
-请为我安装公开版 AI-Native DESC v0.1.0 并接入当前 Agent。使用 https://github.com/XPYY233/AI-Native-DESC-Public/releases/tag/v0.1.0 的附件及同标签 docs/INSTALL.md、docs/CLIENTS.md。先识别我的操作系统和实际客户端（Codex、Claude Code、DSH 或其他 MCP 客户端），检查本机、已有 WSL2 或已获准远端哪些环境可运行服务，然后按实情选用连接方式。能自动识别的配置请直接核对，只有需要我选择主机、目录或处理登录时才问我。
-请核对发布版本、源码和附件摘要，在新目录安装，保留已有服务与研究数据。请从当前对话实际发现工具，导入 DSHAPE，再用刚返回的任务号读回磁通、原文件 SHA-256 和能否执行，保存两张回执，告诉我在哪里能再找到它们。首试到读回为止，求解保持关闭。
+请帮我安装公开版 AI-Native DESC v0.1.1，接入我当前使用的 MCP 客户端。使用 https://github.com/XPYY233/AI-Native-DESC-Public/releases/tag/v0.1.1 和同标签指南。先识别我的系统、客户端、已有 Linux/WSL2 或获准的远程 Linux。核对安装包与标签的摘要，保留已有服务和研究数据。遇到必须由我选择的主机、存储或登录步骤再问我。
+
+让我选择读取原始案例、用随版的低阶 D 型工程示例做第一次真实计算，或使用我自己的受支持物理输入。需要求解时，依据 docs/SOLVE.md 安装或核对真正的 DESC 后端，保留原始输入字节。为我登记输入并展示物理量、单位、模式和剖面、数值计划、资源上限、数据位置及冻结协议。让我亲自审阅并在计算主机批准这张运行卡；不要代我确认。批准后才提交对应请求，告诉我真实运行号、结果或失败原因，以及如何查询、取回、校验和导出。把回执保存在我的目录。遇到未完成或未验证的环节请据实说明。
 ~~~
 
-## 第一次读回什么
+## 选择输入
 
-D 型示例的磁通为 **1.0 Wb**。文件 SHA-256 为 `9debab289215fe57eb09d8edf8c9c1db73b29f3a3c1d6d652b5cc69e8e5c46ca`。首次导入会写入任务记录；通过回执中的 `task_id` 可以再次查询，核对 `raw_sha256` 和 `physics_sha256`。同一个案例也可在第二个独立目录重做。第二个公开案例使用标识 `HELIOTRON`。
+| 我的任务 | 产品入口 | 可核对的结果 |
+|---|---|---|
+| 读原版公开 DSHAPE、HELIOTRON 文件 | `import_task` → `inspect_task` | 原件 SHA-256、物理对象摘要、边界、磁通及剖面。原始登记对象保持 `import-only` |
+| 求解规范化物理输入 | `register_native_input` → `prepare_desc_plan` → 本人审批 → `submit_solve` | 原件/物理/计划/协议摘要、真实运行号、状态、日志、结果和验证状态 |
+| 查询已发生的运行 | `inspect_run`、`read_results`、`verify_run`、`run_package` | 绑定同一运行号的证据和导出路径 |
 
-默认提供八项 MCP 工具。本版首试只启用输入登记与查询，提交和执行权限关闭。两份原始案例的 `executable` 均为 `false`。已有维护者冻结验收协议时，服务另提供可选的规范化输入登记；它只接受显式 SI 单位、固定旋转变换和完整的数值计划。科学运行需独立配置计算后端、核对运行卡和取得明确授权。首试的科学验证状态为 `not_evaluated`。
+输入范围是恒定环向磁通、恒星器对称、给定旋转变换的固定边界平衡，采用明确的 SI 单位和 DESC 实数模式。支持的非轴对称输入可指定非零环向模式和相应的数值分辨率。首次求解示例是一个明确给出的低阶 D 型物理题。算例接线验收、优化器停止条件和独立物理验收分别记录，独立证书尚未签发时返回 `not_evaluated`。
 
-## 科学来源
-
-磁通、边界和剖面由 **DESC v0.17.4 的原始输入读取器** 从随包提供的公开案例字节解析。AI-Native DESC 增加了普通 Agent 可调用的 MCP 接口、受约束的任务服务和可追溯回执。感谢 DESC 开发者以 MIT 许可开放实现和研究资料。版本和上游来源随发行记录保存。[上游 DESC](https://github.com/PlasmaControl/DESC) · [许可](LICENSE)
+感谢 DESC 开发者以 MIT 许可开放求解器、解析器与科研案例。随包的两份公开原件与原始读取器来自 DESC v0.17.4，真实运行使用经校验的上游代码。[上游 DESC](https://github.com/PlasmaControl/DESC/tree/v0.17.4) · [许可](LICENSE)
