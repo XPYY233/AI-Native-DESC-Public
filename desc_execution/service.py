@@ -129,6 +129,8 @@ class DescService(Service):
    from .authorization import validate_card
    card=validate_card(b,ph,plan,ga,request['request_id'])
    if card is None:raise Fault('SCIENTIFIC_RUN_CARD_NOT_APPROVED')
+   from .authorization import check_request_binding
+   check_request_binding(card,request)
    if card.get('service_database')!=str(self.database.resolve()):raise Fault('RUN_SERVICE_DATABASE')
    manifest={'request':request,'physics':p['spec'],'physics_sha':ph,'plan':plan,'gate_sha':ga,'backend':b,'service_database':str(self.database.resolve()),'project_sha':project_source_sha()}
    manifest['observation']=card['observation']
