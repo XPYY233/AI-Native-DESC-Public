@@ -1,6 +1,16 @@
 """Fixed handshake worker; invokes fixed DESC only after run-card/resource checks."""
 import json,os,sys,time,subprocess
 from pathlib import Path
+from importlib.machinery import PathFinder
+
+
+class WorkerPackages:
+    """Use the approved project code, while dependencies come from the solver venv."""
+    @staticmethod
+    def find_spec(fullname, path=None, target=None):
+        if fullname in {"desc_execution", "desc_observation", "native_tools", "task_service"}:
+            return PathFinder.find_spec(fullname, [str(Path(__file__).resolve().parents[1])])
+        return None
 
 def _main():
     root=Path(sys.argv[1]);request=json.loads((root/'request.json').read_text())
@@ -14,7 +24,6 @@ def _main():
         time.sleep(.01)
     mode=request['mode']
     if mode=='classic':
-        sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
         from desc_execution.authorization import validate_manifest,verify_dispatch_snapshot
         from desc_execution.resources import verify_kernel
         manifest=json.loads((root/'classic-manifest.json').read_text());output=root.parent
@@ -36,12 +45,12 @@ def _main():
     (root/'child.json').write_text(json.dumps({'pid':child.pid}))
     time.sleep(20)
 def main():
+    sys.meta_path.insert(0, WorkerPackages())
     try:return _main()
     finally:
         # One bounded exit snapshot, no waiting and no change to the exit signal.
         # SIGKILL/native abort cannot execute this; parent retains earlier samples.
         try:
-            sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
             from desc_execution.resources import cgroup_diagnostics
             from datetime import datetime,timezone
             root=Path(sys.argv[1]);request=json.loads((root/'request.json').read_text())

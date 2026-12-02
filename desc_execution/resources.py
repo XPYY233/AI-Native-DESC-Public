@@ -8,6 +8,9 @@ from pathlib import Path
 
 class ResourceFault(ValueError):pass
 
+# XLA creates helper threads in addition to the CPU-affined execution pool.
+CLASSIC_TASKS_MAX = 64
+
 def checked(args):
     p=subprocess.run(args,capture_output=True,text=True,timeout=15)
     if p.returncode:raise ResourceFault('RESOURCE_COMMAND_FAILED: '+p.stderr.strip())
@@ -234,7 +237,7 @@ class ResourceRun:
         if self.authorize is not None:self.authorize()
         if self.unit!=self._unit:raise ResourceFault('UNIT_IDENTITY_CHANGED')
         self.output.mkdir(parents=True,exist_ok=False);self.started=time.monotonic()
-        self._save('request.json',{'unit':self.unit,'limits':self.limits,'mode':self.mode,'scientific':False})
+        self._save('request.json',{'unit':self.unit,'limits':self.limits,'mode':self.mode,'scientific':self.mode=='classic'})
         self._event('request','Action',{'unit':self.unit,'limits':self.limits,'mode':self.mode})
         if hasattr(self,'manifest'):
             self._save('classic-manifest.json',self.manifest)
@@ -245,7 +248,8 @@ class ResourceRun:
             count=max(1,(self.limits['cpu_percent']+99)//100);available=sorted(os.sched_getaffinity(0))
             if len(available)<count:raise ResourceFault('CPU_AFFINITY_UNAVAILABLE')
             self.expected_cpus=available[:count];affinity_args=['--property=CPUAffinity='+','.join(map(str,self.expected_cpus))]
-        args=['systemd-run','--user','--unit='+self.unit,'--property=Type=exec','--property=RemainAfterExit=yes','--property=KillMode=control-group','--property=TimeoutStopSec=1','--property=CPUAccounting=yes','--property=MemoryAccounting=yes','--property=TasksMax=16','--property=CPUQuota='+str(self.limits['cpu_percent'])+'%','--property=MemoryMax='+str(self.limits['memory_bytes']),'--property=MemorySwapMax=0','--property=RuntimeMaxSec='+str(self.limits['wall_seconds']),'--property=StandardOutput=file:'+str(self.output/'stdout.log'),'--property=StandardError=file:'+str(self.output/'stderr.log'),'--',executable,'-I',str(script),str(self.output)]
+        tasks_limit=CLASSIC_TASKS_MAX if self.mode=='classic' else 16
+        args=['systemd-run','--user','--unit='+self.unit,'--property=Type=exec','--property=RemainAfterExit=yes','--property=KillMode=control-group','--property=TimeoutStopSec=1','--property=CPUAccounting=yes','--property=MemoryAccounting=yes','--property=TasksMax='+str(tasks_limit),'--property=CPUQuota='+str(self.limits['cpu_percent'])+'%','--property=MemoryMax='+str(self.limits['memory_bytes']),'--property=MemorySwapMax=0','--property=RuntimeMaxSec='+str(self.limits['wall_seconds']),'--property=StandardOutput=file:'+str(self.output/'stdout.log'),'--property=StandardError=file:'+str(self.output/'stderr.log'),'--',executable,'-I',str(script),str(self.output)]
         args[1:1]=affinity_args
         try:
             checked(args);p=properties(self.unit);self.invocation=p.get('InvocationID')
@@ -268,7 +272,7 @@ class ResourceRun:
             if self.mode=='classic':
                 if witness.get('cpu_affinity')!=self.expected_cpus or sorted(os.sched_getaffinity(witness['pid']))!=self.expected_cpus:raise ResourceFault('CPU_AFFINITY_MISMATCH')
                 pids=(self.cgroup/'pids.max').read_text().strip()
-                if pids!='16' or p.get('TasksMax')!='16':raise ResourceFault('TASKS_LIMIT_MISMATCH')
+                if pids!=str(tasks_limit) or p.get('TasksMax')!=str(tasks_limit):raise ResourceFault('TASKS_LIMIT_MISMATCH')
                 witness['parent_pids_max']=pids
             witness['parent_readback']=parent_files
             self._save('verified.json',{'properties':p,'witness':witness,'invocation':self.invocation})
