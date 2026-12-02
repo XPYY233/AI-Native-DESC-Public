@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.45.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-native-desc"
+version = "0.1.0"
+description = "A reproducible MCP workflow for inspecting public DESC equilibrium inputs"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["mcp==1.30.0", "jsonschema==4.26.0", "numpy==2.5.5", "colorama==0.4.6", "termcolor==3.3.0"]
+
+[project.urls]
+Repository = "https://github.com/XPYY233/AI-Native-DESC-Public"
+Issues = "https://github.com/XPYY233/AI-Native-DESC-Public/issues"
+
+[project.scripts]
+ain-desc = "task_service.v010_cli:main"
+ain-desc-mcp = "mcp_adapter.v010_server:main"
+
+[tool.setuptools]
+packages = ["task_service", "desc_execution", "desc_observation", "native_tools", "mcp_adapter"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+task_service = ["*.json"]
+mcp_adapter = ["*.json"]
+native_tools = ["reference/desc/*.py", "reference/tests/inputs/*", "reference/LICENSE", "reference/NOTICE.md"]
