@@ -10,10 +10,13 @@ from .contract import validate,digest,encoded,UPSTREAM,validate_worker_receipt
 def project_source_sha():
     """Identify the checkout or verify the installed candidate before recording its SHA."""
     root = Path(__file__).resolve().parents[1]
-    try:
-        dist = metadata.distribution('ai-native-desc')
-    except metadata.PackageNotFoundError:
-        dist = None
+    # The scientific interpreter can load the project from a separate service
+    # installation. Inspect only that installation without exposing its libraries
+    # to the solver's Python import path.
+    installed = list(metadata.Distribution.discover(name='ai-native-desc', path=[str(root)]))
+    if len(installed) > 1:
+        raise Fault('PROJECT_BUILD_INTEGRITY')
+    dist = installed[0] if installed else None
     if dist is None or Path(dist.locate_file('')).resolve() != root:
         if (root / '.git').exists() and (root / 'source-revision.txt').is_file():
             return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
